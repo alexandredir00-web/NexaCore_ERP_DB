@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NexaCore ERP + Mini-CRM — Controladoria Financeira</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'] },
+          colors: { navy: '#0F172A', slateCorp: '#1E293B', cobalt: '#0284C7', emeraldCorp: '#059669', amberCorp: '#D97706', dangerCorp: '#DC2626' }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { background: #F1F5F9; color: #0F172A; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @media print {
+      header, nav, .no-print, #toastBox, #modalBaixa, #modalEditar, #drawerHistorico, #modalUpload { display: none !important; }
+      body { background: #FFF !important; }
+      main { max-width: 100% !important; padding: 0 !important; }
+    }
+  </style>
+</head>
+<body class="antialiased">
+
+  <!-- ===================== TELA DE LOGIN ===================== -->
+  <div id="loginScreen" class="min-h-screen bg-navy flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-200 space-y-5">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-emerald-500 flex items-center justify-center font-extrabold text-white text-lg">N</div>
+        <div>
+          <h1 class="font-extrabold text-navy text-lg leading-tight">NexaCore ERP + CRM</h1>
+          <p class="text-xs text-slate-500">Acesso Seguro • Google Planilhas &amp; Apps Script</p>
+        </div>
+      </div>
+
+      <form onsubmit="handleLoginSubmit(event)" class="space-y-3.5 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">URL da API (Apps Script /exec)</label>
+          <input type="url" id="loginApiUrl" placeholder="https://script.google.com/macros/s/.../exec"
+            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-mono text-[11px] outline-none focus:ring-2 focus:ring-cobalt" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">E-mail Corporativo</label>
+          <input type="email" id="loginEmail" value="admin@empresa.com.br" required
+            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-cobalt" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Senha</label>
+          <input type="password" id="loginPass" value="123456" required
+            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-cobalt" />
+        </div>
+        <button type="submit" id="btnLoginReal"
+          class="w-full py-3 rounded-xl bg-cobalt hover:bg-sky-700 text-white font-bold text-xs shadow-sm transition">
+          Entrar na Planilha Real
+        </button>
+      </form>
+
+      <div class="relative flex py-1 items-center">
+        <div class="flex-grow border-t border-slate-200"></div>
+        <span class="shrink mx-3 text-[11px] text-slate-400 font-semibold">OU PARA DEMONSTRAÇÃO</span>
+        <div class="flex-grow border-t border-slate-200"></div>
+      </div>
+
+      <button onclick="enterDemoMode()"
+        class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy border border-slate-300 font-bold text-xs transition">
+        🚀 Entrar em Modo Demo Offline (LocalStorage)
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================== APP SHELL ===================== -->
+  <div id="appShell" class="hidden min-h-screen flex flex-col">
+    <header class="sticky top-0 z-30 bg-navy text-white border-b border-slate-800 shadow-lg no-print">
+      <div class="bg-slate-950/80 border-b border-slate-800 px-4 py-2 text-xs">
+        <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span class="w-6 h-6 rounded-md bg-cobalt flex items-center justify-center font-extrabold text-xs">N</span>
+            <strong id="hdrEmpresa" class="text-white">NexaCore ERP</strong>
+            <span id="hdrModeBadge" class="px-2 py-0.5 rounded font-mono text-[10px] bg-emerald-500/20 text-emerald-300">CONECTADO</span>
+          </div>
+          <div class="flex items-center gap-3 font-mono text-[11px]">
+            <span id="hdrUserInfo" class="text-sky-300">Usuário</span>
+            <button onclick="syncData()" class="px-2.5 py-1 rounded bg-slateCorp hover:bg-slate-700 text-white">↻ Sincronizar</button>
+            <button onclick="logout()" class="px-2.5 py-1 rounded bg-red-950/70 hover:bg-dangerCorp text-red-200">Sair</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-4 py-2 bg-navy">
+        <div id="hdrKpis" class="max-w-[1600px] mx-auto grid grid-cols-2 sm:grid-cols-5 gap-2"></div>
+      </div>
+
+      <nav class="bg-slateCorp border-t border-slate-800 px-4">
+        <div id="navTabs" class="max-w-[1600px] mx-auto flex gap-1.5 overflow-x-auto py-2 no-scrollbar"></div>
+      </nav>
+    </header>
+
+    <main class="flex-1 max-w-[1600px] w-full mx-auto p-4 sm:p-6 space-y-6">
+
+      <!-- 1. DASHBOARD EXECUTIVO -->
+      <section id="mod-dashboard" class="mod-panel space-y-6">
+        <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <h2 class="text-sm font-bold text-navy border-b border-slate-100 pb-2">Saldos Bancários (D+0)</h2>
+            <div id="dashBancos" class="space-y-2.5"></div>
+          </div>
+
+          <div class="xl:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-2">
+              <h2 class="text-sm font-bold text-navy">Fluxo de Caixa Diário — Próximos 15 Dias (Saldo Acumulado)</h2>
+              <span class="text-[11px] font-mono text-slate-500">Previsto a partir dos títulos abertos</span>
+            </div>
+            <div class="overflow-x-auto max-h-64">
+              <table class="w-full text-left text-xs">
+                <thead><tr class="bg-slate-50 text-slate-500 uppercase text-[10px]"><th class="py-2 px-3">Data</th><th class="py-2 px-3 text-right">Entradas</th><th class="py-2 px-3 text-right">Saídas</th><th class="py-2 px-3 text-right">Saldo Dia</th><th class="py-2 px-3 text-right">Saldo Acumulado</th></tr></thead>
+                <tbody id="tbodyFluxoDiario" class="divide-y divide-slate-100 font-mono"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+          <div class="xl:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+              <h2 class="text-sm font-bold text-navy">DRE Gerencial (Competência) × DFC (Caixa Real) — Calculado dos Lançamentos</h2>
+              <span class="text-[11px] font-mono bg-navy text-white px-2 py-0.5 rounded">Tempo Real</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead><tr class="bg-slate-100 text-slate-600 uppercase text-[10px]"><th class="py-2.5 px-4">Estrutura</th><th class="py-2.5 px-4 text-right">Competência (DRE)</th><th class="py-2.5 px-4 text-right">Caixa (DFC)</th><th class="py-2.5 px-4 text-right">Diferença</th></tr></thead>
+                <tbody id="tbodyDreReal" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <h2 class="text-sm font-bold text-navy border-b border-slate-100 pb-2">Budget Mensal por Centro de Custo</h2>
+            <div id="dashBudget" class="space-y-3"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. CRM (CLIENTES, FORNECEDORES & PEDIDOS) -->
+      <section id="mod-crm" class="mod-panel hidden space-y-6">
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          <!-- Cadastro Parceiro -->
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <h2 class="text-sm font-bold text-navy border-b border-slate-100 pb-2">Cadastro de Clientes &amp; Fornecedores</h2>
+            <form onsubmit="submitPartner(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <select id="crmTipo" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-bold">
+                <option value="CLIENTE">Cliente</option>
+                <option value="FORNECEDOR">Fornecedor</option>
+              </select>
+              <input type="text" id="crmNome" required placeholder="Razão Social / Nome *" class="px-3 py-2 rounded-xl border border-slate-300" />
+              <input type="text" id="crmDoc" placeholder="CNPJ / CPF" class="px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+              <input type="text" id="crmWhats" placeholder="WhatsApp (ex: 5511999998888)" class="px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+              <input type="email" id="crmEmail" placeholder="E-mail" class="px-3 py-2 rounded-xl border border-slate-300" />
+              <input type="number" id="crmLimite" placeholder="Limite Crédito (R$)" step="0.01" class="px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+              <label class="sm:col-span-2 flex items-center gap-2 text-slate-700 font-medium">
+                <input type="checkbox" id="crmBloqAtraso" class="rounded" /> Bloquear nova venda a prazo se houver título em atraso
+              </label>
+              <button type="submit" class="sm:col-span-2 py-2.5 rounded-xl bg-cobalt text-white font-bold">+ Salvar Parceiro no CRM</button>
+            </form>
+            <div class="overflow-x-auto max-h-64">
+              <table class="w-full text-left text-xs">
+                <thead><tr class="bg-slate-50 text-[10px] uppercase text-slate-500"><th class="py-2 px-3">Parceiro</th><th class="py-2 px-3">Tipo</th><th class="py-2 px-3">WhatsApp</th></tr></thead>
+                <tbody id="tbodyCrmParceiros" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Orçamentos / Pedidos -->
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <h2 class="text-sm font-bold text-navy border-b border-slate-100 pb-2">Orçamentos &amp; Pedidos (Fatura direto para o Financeiro)</h2>
+            <form onsubmit="submitOrder(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <select id="pedParceiro" required class="px-3 py-2 rounded-xl border border-slate-300 bg-white"></select>
+              <input type="number" id="pedValor" required min="1" step="0.01" placeholder="Valor Total Pedido (R$) *" class="px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold" />
+              <input type="text" id="pedCond" placeholder="Condição (ex: Entrada + 2x 30/60d)" class="px-3 py-2 rounded-xl border border-slate-300" />
+              <select id="pedEtapa" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                <option value="ORCAMENTO">Orçamento</option>
+                <option value="APROVADO">Pedido Aprovado</option>
+              </select>
+              <button type="submit" class="sm:col-span-2 py-2.5 rounded-xl bg-navy text-white font-bold">+ Criar Orçamento / Pedido</button>
+            </form>
+            <div class="overflow-x-auto max-h-64">
+              <table class="w-full text-left text-xs">
+                <thead><tr class="bg-slate-50 text-[10px] uppercase text-slate-500"><th class="py-2 px-3">Pedido / Cliente</th><th class="py-2 px-3 text-right">Valor</th><th class="py-2 px-3">Etapa</th><th class="py-2 px-3 text-right">Ação</th></tr></thead>
+                <tbody id="tbodyCrmPedidos" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. FINANCEIRO (RECEBER & PAGAR UNIFICADOS) -->
+      <section id="mod-financeiro" class="mod-panel hidden space-y-5">
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+          <div class="flex justify-between items-center">
+            <h2 class="text-sm font-bold text-navy">Novo Lançamento (Com Entrada + Parcelamento 1x a 12x)</h2>
+            <button type="button" onclick="document.getElementById('formTitulo').classList.toggle('hidden')" class="text-xs font-bold text-cobalt">Mostrar / Ocultar</button>
+          </div>
+          <form id="formTitulo" onsubmit="submitNewTitle(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs pt-2 border-t border-slate-100">
+            <select id="titNat" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-bold">
+              <option value="RECEBER">📥 Conta a Receber</option>
+              <option value="PAGAR">📤 Conta a Pagar</option>
+            </select>
+            <input type="text" id="titParceiro" list="dlParceiros" required placeholder="Cliente / Fornecedor *" class="px-3 py-2 rounded-xl border border-slate-300" />
+            <datalist id="dlParceiros"></datalist>
+            <input type="text" id="titNf" required placeholder="Nº NF / Doc *" class="px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+            <select id="titCc" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              <option value="CC-01 Comercial">CC-01 Comercial</option>
+              <option value="CC-02 Logística">CC-02 Logística</option>
+              <option value="CC-03 Adm / TI">CC-03 Adm / TI</option>
+            </select>
+            <select id="titPlano" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              <option value="1.01 Receita de Vendas">1.01 Receita de Vendas</option>
+              <option value="3.01 CMV / Custos Diretos">3.01 CMV / Custos Diretos</option>
+              <option value="4.01 Despesas Operacionais">4.01 Despesas Operacionais</option>
+            </select>
+            <input type="date" id="titVenc" required class="px-3 py-2 rounded-xl border border-slate-300" />
+
+            <input type="number" id="titOrig" required min="0.01" step="0.01" placeholder="Valor Total (R$) *" class="px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold" />
+            <input type="number" id="titEntrada" value="0" min="0" step="0.01" placeholder="Entrada no Ato (R$)" class="px-3 py-2 rounded-xl border border-emerald-300 font-mono font-bold text-emeraldCorp" />
+            <input type="number" id="titParcelas" value="1" min="1" max="12" title="Parcelas do restante" placeholder="Parcelas" class="px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+            <select id="titBanco" class="px-3 py-2 rounded-xl border border-slate-300 bg-white"></select>
+            <input type="number" id="titMdr" value="0" min="0" step="0.01" placeholder="Taxa Cartão MDR (R$)" class="px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+            <button type="submit" class="py-2 rounded-xl bg-cobalt hover:bg-sky-700 text-white font-bold">+ Gravar Lançamento</button>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap gap-1.5 text-xs font-bold">
+              <button onclick="setFinFilter('TODOS')" id="ff-TODOS" class="ff-btn px-3 py-1.5 rounded-lg bg-navy text-white">Todos</button>
+              <button onclick="setFinFilter('RECEBER')" id="ff-RECEBER" class="ff-btn px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700">A Receber</button>
+              <button onclick="setFinFilter('PAGAR')" id="ff-PAGAR" class="ff-btn px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700">A Pagar</button>
+              <button onclick="setFinFilter('ATRASADO')" id="ff-ATRASADO" class="ff-btn px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700">Atrasados</button>
+              <button onclick="setFinFilter('PARCIAL')" id="ff-PARCIAL" class="ff-btn px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700">Parciais</button>
+            </div>
+            <input type="text" id="finSearch" oninput="renderFinanceiro()" placeholder="Buscar parceiro, NF ou ID..." class="px-3 py-1.5 text-xs rounded-xl border border-slate-300 min-w-[220px]" />
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead><tr class="bg-slate-50 text-[10px] uppercase text-slate-500 border-b border-slate-200"><th class="py-3 px-4">Título / Parceiro / NF</th><th class="py-3 px-4">Vencimento</th><th class="py-3 px-4 text-right">Líquido</th><th class="py-3 px-4 text-right">Já Pago</th><th class="py-3 px-4 text-right">Resta</th><th class="py-3 px-4">Status / Alçada</th><th class="py-3 px-4 text-right">Ações Auditáveis</th></tr></thead>
+              <tbody id="tbodyTitulos" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. BANCOS & CONCILIAÇÃO OFX REAL -->
+      <section id="mod-bancos" class="mod-panel hidden space-y-6">
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <h2 class="text-sm font-bold text-navy border-b border-slate-100 pb-2">Transferência entre Contas Próprias (Não afeta DRE)</h2>
+            <form onsubmit="submitTransfer(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <select id="trOrigem" class="px-3 py-2 rounded-xl border border-slate-300 bg-white"></select>
+              <select id="trDestino" class="px-3 py-2 rounded-xl border border-slate-300 bg-white"></select>
+              <input type="number" id="trValor" required min="0.01" step="0.01" placeholder="Valor Transferência (R$)" class="px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold" />
+              <input type="text" id="trObs" placeholder="Motivo (ex: Reforço caixa p/ CNAB)" class="px-3 py-2 rounded-xl border border-slate-300" />
+              <button type="submit" class="sm:col-span-2 py-2.5 rounded-xl bg-navy text-white font-bold">⇄ Executar Transferência</button>
+            </form>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <h2 class="text-sm font-bold text-navy border-b border-slate-100 pb-2">Importador Real de Arquivo .OFX Bancário</h2>
+            <div class="flex flex-wrap items-center gap-3 text-xs">
+              <select id="ofxBancoSel" class="px-3 py-2 rounded-xl border border-slate-300 bg-white"></select>
+              <input type="file" id="ofxFileInput" accept=".ofx,.OFX,.txt" onchange="parseOfxFile(event)" class="text-xs" />
+              <button onclick="confirmOfxMatches()" id="btnConfirmOfx" disabled class="px-4 py-2 rounded-xl bg-emeraldCorp disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold">Conciliar Pares</button>
+            </div>
+            <div id="ofxMatchPreview" class="text-xs text-slate-500">Selecione um arquivo `.ofx` exportado do banco para cruzar automaticamente com `Movimentos_Caixa`.</div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+            <h2 class="text-sm font-bold text-navy">Extrato Real de Movimentos de Caixa (7_Movimentos_Caixa)</h2>
+            <span class="text-[11px] font-mono text-slate-500">Entradas, Saídas, Transferências e Estornos</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead><tr class="bg-slate-50 text-[10px] uppercase text-slate-500 border-b border-slate-200"><th class="py-2.5 px-4">Data/Hora</th><th class="py-2.5 px-4">Banco</th><th class="py-2.5 px-4">Tipo / Forma</th><th class="py-2.5 px-4">Título / Obs</th><th class="py-2.5 px-4 text-right">Impacto Caixa</th><th class="py-2.5 px-4">OFX</th><th class="py-2.5 px-4 text-right">Ação</th></tr></thead>
+              <tbody id="tbodyMovimentos" class="divide-y divide-slate-100 font-mono"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. RELATÓRIOS & EXPORTAÇÃO CSV/PDF -->
+      <section id="mod-relatorios" class="mod-panel hidden space-y-5">
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3 no-print">
+          <div class="flex flex-wrap items-center gap-3 text-xs">
+            <select id="repTipo" onchange="renderRelatorios()" class="px-3 py-2 rounded-xl border border-slate-300 font-bold bg-slate-50">
+              <option value="TITULOS">1. Posição Completa de Títulos (Receber &amp; Pagar)</option>
+              <option value="CAIXA">2. Extrato Financeiro de Caixa (Movimentos)</option>
+              <option value="AUDITORIA">3. Relatório de Auditoria (Edições &amp; Estornos)</option>
+            </select>
+            <input type="date" id="repIni" onchange="renderRelatorios()" class="px-3 py-2 rounded-xl border border-slate-300" />
+            <input type="date" id="repFim" onchange="renderRelatorios()" class="px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+          <div class="flex gap-2 text-xs">
+            <button onclick="exportReportCsv()" class="px-4 py-2 rounded-xl bg-emeraldCorp text-white font-bold">📊 Exportar CSV (Excel)</button>
+            <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-navy text-white font-bold">🖨️ Imprimir / PDF</button>
+          </div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead id="repThead"></thead>
+              <tbody id="repTbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. ADMIN MASTER & AUDITORIA -->
+      <section id="mod-admin" class="mod-panel hidden space-y-6">
+        <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+          <div class="xl:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <h2 class="text-sm font-bold text-navy border-b border-slate-100 pb-2">Equipe &amp; Permissões Reais (Gravadas na Planilha)</h2>
+            <form onsubmit="submitNewUser(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+              <input type="text" id="usrNome" required placeholder="Nome *" class="px-3 py-2 rounded-xl border border-slate-300" />
+              <input type="email" id="usrEmail" required placeholder="E-mail *" class="px-3 py-2 rounded-xl border border-slate-300" />
+              <input type="password" id="usrSenha" required placeholder="Senha *" class="px-3 py-2 rounded-xl border border-slate-300" />
+              <select id="usrPerfil" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                <option value="OPERADOR">Operador</option>
+                <option value="SUPERVISOR">Supervisor</option>
+                <option value="AUDITOR">Auditor</option>
+              </select>
+              <button type="submit" class="sm:col-span-4 py-2 rounded-xl bg-cobalt text-white font-bold">+ Cadastrar Colaborador</button>
+            </form>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead><tr class="bg-slate-50 text-[10px] uppercase text-slate-500"><th class="py-2 px-3">Usuário</th><th class="py-2 px-2 text-center">Lançar</th><th class="py-2 px-2 text-center">Editar</th><th class="py-2 px-2 text-center">Aprovar</th><th class="py-2 px-2 text-center">Bancos</th><th class="py-2 px-2 text-center">Ativo</th></tr></thead>
+                <tbody id="tbodyUsuarios" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3 text-xs">
+            <h2 class="text-sm font-bold text-navy border-b border-slate-100 pb-2">Parâmetros Globais &amp; Licença</h2>
+            <form onsubmit="submitConfig(event)" class="space-y-2.5">
+              <div><label class="block font-semibold mb-1">Nome da Empresa</label><input type="text" id="cfgNome" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
+              <div><label class="block font-semibold mb-1">Teto Alçada (R$)</label><input type="number" id="cfgAlcada" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" /></div>
+              <div><label class="block font-semibold mb-1">Impostos s/ Faturamento (%)</label><input type="number" step="0.1" id="cfgImposto" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" /></div>
+              <div><label class="block font-semibold mb-1">Status Licença</label><select id="cfgLicenca" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"><option value="ATIVA">ATIVA</option><option value="BLOQUEADA">BLOQUEADA</option></select></div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-navy text-white font-bold">Salvar Parâmetros</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200"><h2 class="text-sm font-bold text-navy">Trilha de Auditoria Imutável (8_Auditoria)</h2></div>
+          <div class="overflow-x-auto max-h-96">
+            <table class="w-full text-left text-xs font-mono">
+              <thead><tr class="bg-slate-50 text-[10px] uppercase text-slate-500 border-b border-slate-200"><th class="py-2.5 px-4">Data/Hora</th><th class="py-2.5 px-4">Usuário</th><th class="py-2.5 px-4">Evento</th><th class="py-2.5 px-4">Registro</th><th class="py-2.5 px-4">Before &rarr; After &amp; Motivo</th></tr></thead>
+              <tbody id="tbodyAuditoria" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL BAIXA -->
+  <div id="modalBaixa" class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-xs">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-2">
+        <h3 class="font-bold text-sm text-navy">Registrar Baixa / Pagamento</h3>
+        <button onclick="closeModal('modalBaixa')" class="text-lg font-bold">&times;</button>
+      </div>
+      <form onsubmit="submitBaixa(event)" class="space-y-3">
+        <div id="mbInfo" class="p-3 rounded-xl bg-slate-50 border border-slate-200 font-mono"></div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div><label class="block font-semibold mb-1">Valor Bruto (R$) *</label><input type="number" id="mbValor" step="0.01" min="0.01" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold" /></div>
+          <div><label class="block font-semibold mb-1">Taxa MDR Cartão (R$)</label><input type="number" id="mbMdr" value="0" step="0.01" min="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" /></div>
+          <div><label class="block font-semibold mb-1">Desconto (- R$)</label><input type="number" id="mbDesc" value="0" step="0.01" min="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" /></div>
+          <div><label class="block font-semibold mb-1">Juros/Multa (+ R$)</label><input type="number" id="mbJuros" value="0" step="0.01" min="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" /></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <select id="mbBanco" class="px-3 py-2 rounded-xl border border-slate-300 bg-white"></select>
+          <select id="mbForma" class="px-3 py-2 rounded-xl border border-slate-300 bg-white"><option>PIX</option><option>Cartão de Crédito</option><option>Cartão de Débito</option><option>TED/Boleto</option><option>Dinheiro</option></select>
+        </div>
+        <input type="text" id="mbObs" placeholder="Observação / Comprovante" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-emeraldCorp text-white font-bold">Confirmar Baixa</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL EDIÇÃO CONTROLADA -->
+  <div id="modalEditar" class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-xs">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-2">
+        <h3 class="font-bold text-sm text-navy">Edição Controlada do Título</h3>
+        <button onclick="closeModal('modalEditar')" class="text-lg font-bold">&times;</button>
+      </div>
+      <form onsubmit="submitEditar(event)" class="space-y-3">
+        <input type="text" id="meNome" required placeholder="Parceiro" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+        <div class="grid grid-cols-2 gap-2.5">
+          <input type="text" id="meNf" required placeholder="NF" class="px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          <input type="date" id="meVenc" required class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input type="number" id="meOrig" step="0.01" required placeholder="Valor Original" class="px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          <input type="number" id="meAj" step="0.01" required placeholder="Ajuste" class="px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+        </div>
+        <textarea id="meMotivo" rows="2" required placeholder="Motivo obrigatório da edição..." class="w-full px-3 py-2 rounded-xl border border-amber-400"></textarea>
+        <p class="text-[11px] text-slate-500">Para corrigir valor já pago, use <strong>Estorno</strong> dentro do Histórico do título.</p>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-amberCorp text-white font-bold">Salvar Alteração Auditada</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- DRAWER HISTÓRICO & ESTORNO -->
+  <div id="drawerHistorico" class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm hidden justify-end z-50">
+    <div class="bg-white w-full max-w-xl h-full flex flex-col shadow-2xl">
+      <div class="p-5 bg-navy text-white flex justify-between items-center">
+        <div><h3 id="dhTitle" class="font-bold text-sm">Histórico do Título</h3><p id="dhSub" class="text-xs text-sky-300 font-mono"></p></div>
+        <button onclick="closeModal('drawerHistorico')" class="text-2xl leading-none">&times;</button>
+      </div>
+      <div id="dhBody" class="flex-1 overflow-y-auto p-5 space-y-4 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- INPUT OCULTO PARA ANEXO DRIVE -->
+  <input type="file" id="hiddenAttachInput" accept=".pdf,image/*" class="hidden" onchange="handleAttachFileSelected(event)" />
+
+  <!-- TOAST -->
+  <div id="toastBox" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm no-print"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
