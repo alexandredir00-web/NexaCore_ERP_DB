@@ -115,18 +115,37 @@ async function syncData() {
   }
 }
 
+function setLoadingBar(active) {
+  let bar = document.getElementById('globalLoadingBar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'globalLoadingBar';
+    bar.className = 'fixed top-0 left-0 right-0 h-1 bg-sky-400 animate-pulse z-50 hidden';
+    document.body.appendChild(bar);
+  }
+  bar.classList.toggle('hidden', !active);
+}
+
 async function runAction(action, payload, msgOk) {
+  setLoadingBar(true);
   try {
-    await ApiClient.call(action, payload);
-    DB = await ApiClient.call('getBootstrap');
+    const res = await ApiClient.call(action, payload);
+    if (res && res.bootstrap) {
+      DB = res.bootstrap; // Já veio na mesma resposta! Zero 2ª requisição.
+    } else {
+      DB = await ApiClient.call('getBootstrap'); // Usado apenas no Modo Demo local
+    }
     renderAll();
     if (msgOk) toast(msgOk);
     return true;
   } catch (err) {
     toast(err.message, 'error');
     return false;
+  } finally {
+    setLoadingBar(false);
   }
 }
+
 
 function switchMod(id) {
   ACTIVE_MOD = id;
