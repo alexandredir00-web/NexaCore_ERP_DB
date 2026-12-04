@@ -3,11 +3,12 @@
  * Cliente de API para Google Apps Script (text/plain CORS-safe) + Motor Demo LocalStorage.
  */
 
+const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbxcYQkqhZ97ZeCCkhbzhR1pYr9UJs-yNzS7S-vukxDmOXnz6zPcpsA4Uun7XI31v0U/exec';
 const DEMO_STORAGE_KEY = 'nexacore_demo_db_v1';
 
 const ApiClient = {
-  mode: 'DEMO', // 'GAS' ou 'DEMO'
-  apiUrl: '',
+  mode: 'GAS', // Abre na tela de Login real por padrão
+  apiUrl: DEFAULT_API_URL,
   token: '',
 
   initFromStorage() {
@@ -15,15 +16,15 @@ const ApiClient = {
     const paramApi = params.get('api');
     if (paramApi) localStorage.setItem('nexacore_api_url', paramApi);
 
-    this.apiUrl = localStorage.getItem('nexacore_api_url') || '';
+    this.apiUrl = localStorage.getItem('nexacore_api_url') || DEFAULT_API_URL;
     this.token = localStorage.getItem('nexacore_token') || '';
-    this.mode = localStorage.getItem('nexacore_mode') || (this.apiUrl ? 'GAS' : 'DEMO');
+    this.mode = localStorage.getItem('nexacore_mode') || 'GAS';
   },
 
   async login(apiUrl, email, senha) {
-    if (!apiUrl) throw new Error('Informe a URL /exec do Apps Script ou use o Modo Demo.');
-    localStorage.setItem('nexacore_api_url', apiUrl);
-    this.apiUrl = apiUrl;
+    const targetUrl = apiUrl || DEFAULT_API_URL;
+    localStorage.setItem('nexacore_api_url', targetUrl);
+    this.apiUrl = targetUrl;
     this.mode = 'GAS';
     localStorage.setItem('nexacore_mode', 'GAS');
 
